@@ -1,0 +1,135 @@
+const path = require('path'), crypto = require('crypto');
+const express = require('express'), { Pool } = require('pg');
+const { fetch: uf, Agent } = require('undici');
+const E = process.env, C = crypto.constants;
+const pool = new Pool({ connectionString: E.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+const ag = new Agent({ connect: { rejectUnauthorized: E.TLS_STRICT === '1' } });
+const app = express();
+app.use(express.json({ limit: '2mb', type: ['application/json', 'text/*'] }));
+const q = (t, p) => pool.query(t, p);
+const bad = (m, s = 400) => Object.assign(new Error(m), { status: s });
+const wrap = f => (req, res) => f(req, res).catch(e => { console.error(e);
+  res.status(e.status || 500).json({ error: e.status ? e.message : 'Dogoggora server' }); });
+const tx = async fn => { const c = await pool.connect(); try { await c.query('begin'); const r = await fn(c); await c.query('commit'); return r; }
+  catch (e) { await c.query('rollback'); throw e; } finally { c.release(); } };
+
+// ---- Fuulota (faayilii lameen qofa) ----
+const page = f => (req, res) => res.sendFile(path.join(__dirname, f));
+app.get('/', page('index.html')); app.get('/index.html', page('index.html'));
+app.get(['/admin', '/admin.html'], page('admin.html'));
+app.get('/healthz', (req, res) => res.send('ok'));
+
+// ---- Telebirr ----
+const pem = (k, t) => k.includes('BEGIN') ? k.replace(/\\n/g, '\n') : `-----BEGIN ${t}-----\n${k.match(/.{1,64}/g).join('\n')}\n-----END ${t}-----`;
+const toStr = o => { const f = {};
+  for (const [k, v] of Object.entries(o)) { if (['sign', 'sign_type', 'header', 'refer_args'].includes(k) || v == null) continue;
+    k === 'biz_content' ? Object.assign(f, v) : (f[k] = v); }
+  return Object.keys(f).sort().map(k => `${k}=${f[k]}`).join('&'); };
+const sign = s => crypto.sign('sha256', Buffer.from(s), { key: pem(E.TELEBIRR_PRIVATE_KEY, 'PRIVATE KEY'),
+  padding: C.RSA_PKCS1_PSS_PADDING, saltLength: C.RSA_PSS_SALTLEN_DIGEST }).toString('base64');
+const verify = o => { try { return crypto.verify('sha256', Buffer.from(toStr(o)), { key: pem(E.TELEBIRR_PUBLIC_KEY, 'PUBLIC KEY'),
+  padding: C.RSA_PKCS1_PSS_PADDING, saltLength: C.RSA_PSS_SALTLEN_AUTO }, Buffer.from(o.sign || '', 'base64')); } catch { return false; } };
+async function post(p, body, headers = {}) {
+  const r = await uf(E.BASE_URL + p, { method: 'POST', dispatcher: ag, body: JSON.stringify(body),
+    headers: { 'Content-Type': 'application/json', 'X-APP-Key': E.FABRIC_APP_ID, ...headers } });
+  return r.json();
+}
+
+// ---- Maamilaa ----
+const A = `id, item_name "itemName", item_image "itemImage", service_fee::float "serviceFee", auction_code "auctionCode",
+  end_time::float "endTime", views, bid_count "bidCount", is_closed "isClosed", is_winner_published "isWinnerPublished", winner`;
+app.get('/api/auctions', wrap(async (req, res) => res.json((await q(`select ${A} from auctions order by created_at`)).rows)));
+app.post('/api/auctions/:id/view', wrap(async (req, res) => { await q('update auctions set views=views+1 where id=$1', [req.params.id]); res.json({ ok: 1 }); }));
+app.get('/api/auctions/:id/my-bids', wrap(async (req, res) => {
+  const uid = req.get('x-uid') || '';
+  res.json((await q('select amount, status, created_at::float "createdAt" from bids where auction_id=$1 and uid=$2 order by created_at', [req.params.id, uid])).rows); }));
+
+app.post('/api/order', wrap(async (req, res) => {
+  const uid = req.get('x-uid') || '';
+  if (!/^[0-9a-f-]{36}$/.test(uid)) throw bad('Seensa dogoggora');
+  const { auctionId, name, phone, amounts, inApp } = req.body || {};
+  const list = [...new Set((Array.isArray(amounts) ? amounts : []).map(Number))];
+  if (!/^[0-9]{10}$/.test(phone || '') || !String(name || '').trim() || String(name).length > 60 || !list.length || list.length > 20
+      || list.some(n => !Number.isInteger(n) || n < 1 || n > 1000000)) throw bad('Odeeffannoon sirrii miti');
+  const a = (await q(`select ${A} from auctions where id=$1`, [String(auctionId)])).rows[0];
+  if (!a || a.isClosed || a.isWinnerPublished || Date.now() >= a.endTime) throw bad('Caalbaasiin cufameera');
+  const total = a.serviceFee * list.length, orderId = crypto.randomBytes(10).toString('hex'), now = Date.now();
+  await tx(async c => {
+    await c.query('insert into orders(id,auction_id,uid,total,created_at) values($1,$2,$3,$4,$5)', [orderId, a.id, uid, total, now]);
+    for (let i = 0; i < list.length; i++)
+      await c.query('insert into bids(auction_id,uid,name,phone,amount,order_id,created_at) values($1,$2,$3,$4,$5,$6,$7)',
+        [a.id, uid, String(name).trim(), phone, list[i], orderId, now + i]);
+  });
+  const { token } = await post('/payment/v1/token', { appSecret: E.TELEBIRR_APP_SECRET });
+  if (!token) throw bad('Telebirr token hin argamne', 502);
+  const body = { timestamp: String(Math.floor(Date.now() / 1000)), nonce_str: crypto.randomBytes(16).toString('hex'),
+    method: 'payment.preorder', version: '1.0',
+    biz_content: { notify_url: E.NOTIFY_URL, appid: E.MERCHANT_APP_ID, merch_code: E.MERCH_CODE, merch_order_id: orderId,
+      trade_type: inApp ? 'InApp' : 'Checkout', title: String(a.itemName).slice(0, 60), total_amount: total.toFixed(2),
+      trans_currency: 'ETB', timeout_express: '120m', business_type: 'BuyGoods', payee_identifier: E.MERCH_CODE,
+      payee_identifier_type: '04', payee_type: '5000', redirect_url: E.SITE_URL } };
+  body.sign = sign(toStr(body)); body.sign_type = 'SHA256WithRSA';
+  const pre = await post('/payment/v1/merchant/preOrder', body, { Authorization: token });
+  const prepay = pre && pre.biz_content && pre.biz_content.prepay_id;
+  if (!prepay) { console.error(pre); throw bad("Order uumuun hin danda'amne", 502); }
+  const m = { appid: E.MERCHANT_APP_ID, merch_code: E.MERCH_CODE, nonce_str: crypto.randomBytes(16).toString('hex'),
+    prepay_id: prepay, timestamp: String(Math.floor(Date.now() / 1000)) };
+  const raw = toStr(m).trim(), sg = sign(raw);
+  res.json({ orderId, rawRequest: `${raw}&sign=${sg}&sign_type=SHA256WithRSA`, checkoutUrl: `${E.WEB_BASE}${raw}&sign=${sg}&sign_type=SHA256WithRSA` });
+}));
+
+app.post('/telebirr/notify', wrap(async (req, res) => {
+  const n = req.body || {};
+  if (!verify(n)) return res.status(400).send('bad signature');
+  if (n.trade_status !== 'Completed') return res.json({ code: 0, msg: 'ignored' });
+  await tx(async c => {
+    const o = (await c.query('select * from orders where id=$1 for update', [n.merch_order_id])).rows[0];
+    if (!o) throw bad('order hin jiru');
+    if (o.status === 'paid') return;
+    if (Math.abs(Number(n.total_amount) - Number(o.total)) > 0.001) throw bad('hamma kaffaltii wal hin gitu');
+    const r = await c.query("update bids set status='approved' where order_id=$1 and status='unpaid'", [o.id]);
+    await c.query("update orders set status='paid', payment_order_id=$2 where id=$1", [o.id, n.payment_order_id || null]);
+    await c.query('update auctions set bid_count=bid_count+$2 where id=$1', [o.auction_id, r.rowCount]);
+  });
+  res.json({ code: 0, msg: 'success' });
+}));
+
+// ---- Admin ----
+const sig = s => crypto.createHmac('sha256', E.SESSION_SECRET).update(s).digest('hex');
+const h = s => crypto.createHash('sha256').update(String(s)).digest();
+app.post('/api/admin/login', wrap(async (req, res) => {
+  if (!crypto.timingSafeEqual(h((req.body || {}).password), h(E.ADMIN_PASSWORD))) {
+    await new Promise(r => setTimeout(r, 1000)); throw bad('Password dogoggora', 401); }
+  const exp = String(Date.now() + 12 * 3600e3); res.json({ token: `${exp}.${sig(exp)}` });
+}));
+const adm = (req, res, next) => { const [exp, s] = (req.get('authorization') || '').replace('Bearer ', '').split('.');
+  if (!s || s.length !== 64 || +exp < Date.now() || !crypto.timingSafeEqual(Buffer.from(sig(exp)), Buffer.from(s)))
+    return res.status(401).json({ error: 'Seenuu qabda' }); next(); };
+const F = { itemName: 'item_name', itemImage: 'item_image', serviceFee: 'service_fee', auctionCode: 'auction_code',
+  endTime: 'end_time', isClosed: 'is_closed', isWinnerPublished: 'is_winner_published' };
+
+app.post('/api/admin/auctions', adm, wrap(async (req, res) => {
+  const b = req.body || {}, id = 'item_' + Date.now();
+  await q('insert into auctions(id,item_name,item_image,service_fee,auction_code,end_time,is_closed,created_at) values($1,$2,$3,$4,$5,$6,$7,$8)',
+    [id, String(b.itemName), b.itemImage || '', Number(b.serviceFee), String(b.auctionCode), Number(b.endTime), Number(b.endTime) <= Date.now(), Date.now()]);
+  res.json({ id }); }));
+app.put('/api/admin/auctions/:id', adm, wrap(async (req, res) => {
+  const sets = [], vals = [];
+  for (const [k, col] of Object.entries(F)) if (k in req.body) { vals.push(req.body[k]); sets.push(`${col}=$${vals.length}`); }
+  if ('winner' in req.body) { vals.push(req.body.winner ? JSON.stringify(req.body.winner) : null); sets.push(`winner=$${vals.length}`); }
+  if (!sets.length) throw bad('Jijjiirama hin jiru');
+  vals.push(req.params.id); await q(`update auctions set ${sets.join(',')} where id=$${vals.length}`, vals); res.json({ ok: 1 }); }));
+app.delete('/api/admin/auctions/:id', adm, wrap(async (req, res) => { await q('delete from auctions where id=$1', [req.params.id]); res.json({ ok: 1 }); }));
+app.get('/api/admin/auctions/:id/bids', adm, wrap(async (req, res) => res.json((await q(
+  'select id, name, phone, amount, order_id "refId", status, created_at::float "createdAt" from bids where auction_id=$1 order by created_at', [req.params.id])).rows)));
+app.put('/api/admin/bids/:id', adm, wrap(async (req, res) => {
+  const s = (req.body || {}).status; if (!['approved', 'rejected', 'unpaid'].includes(s)) throw bad('status');
+  await q('update bids set status=$2 where id=$1', [req.params.id, s]);
+  await q("update auctions set bid_count=(select count(*) from bids where auction_id=auctions.id and status='approved') where id=(select auction_id from bids where id=$1)", [req.params.id]);
+  res.json({ ok: 1 }); }));
+app.post('/api/admin/auctions/:id/reset', adm, wrap(async (req, res) => {
+  await q('delete from bids where auction_id=$1', [req.params.id]);
+  await q('update auctions set views=0,bid_count=0,winner=null,is_closed=false,is_winner_published=false,auction_code=$2 where id=$1',
+    [req.params.id, String(Math.floor(100 + Math.random() * 900))]); res.json({ ok: 1 }); }));
+
+app.listen(E.PORT || 3000, () => console.log('Narobika server ON'));
