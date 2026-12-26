@@ -75,7 +75,7 @@ app.post('/api/order', wrap(async (req, res) => {
   const m = { appid: E.MERCHANT_APP_ID, merch_code: E.MERCH_CODE, nonce_str: crypto.randomBytes(16).toString('hex'),
     prepay_id: prepay, timestamp: String(Math.floor(Date.now() / 1000)) };
   const raw = toStr(m).trim(), sg = sign(raw);
-  res.json({ orderId, rawRequest: `${raw}&sign=${sg}&sign_type=SHA256WithRSA`, checkoutUrl: `${E.WEB_BASE}${raw}&sign=${sg}&sign_type=SHA256WithRSA` });
+  res.json({ orderId, rawRequest: `${raw}&sign=${sg}&sign_type=SHA256WithRSA`, checkoutUrl: `${E.WEB_BASE}${raw}&sign=${sg}&sign_type=SHA256WithRSA&version=1.0&trade_type=Checkout` });
 }));
 
 app.post('/telebirr/notify', wrap(async (req, res) => {
