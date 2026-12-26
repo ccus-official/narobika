@@ -42,6 +42,9 @@ app.get('/api/auctions', wrap(async (req, res) => res.json((await q(`select ${A}
 app.post('/api/auctions/:id/view', wrap(async (req, res) => { await q('update auctions set views=views+1 where id=$1', [req.params.id]); res.json({ ok: 1 }); }));
 app.get('/api/auctions/:id/my-bids', wrap(async (req, res) => {
   const uid = req.get('x-uid') || '';
+  const un = (await q("select distinct order_id from bids where auction_id=$1 and uid=$2 and status='unpaid' and created_at>$3",
+    [req.params.id, uid, Date.now() - 3 * 3600e3])).rows;
+  un.forEach(o => reconcile(o.order_id).catch(e => console.error('reconcile', e.message)));
   res.json((await q('select amount, status, created_at::float "createdAt" from bids where auction_id=$1 and uid=$2 order by created_at', [req.params.id, uid])).rows); }));
 
 app.post('/api/order', wrap(async (req, res) => {
@@ -78,19 +81,51 @@ app.post('/api/order', wrap(async (req, res) => {
   res.json({ orderId, rawRequest: `${raw}&sign=${sg}&sign_type=SHA256WithRSA`, checkoutUrl: `${E.WEB_BASE}${raw}&sign=${sg}&sign_type=SHA256WithRSA&version=1.0&trade_type=Checkout` });
 }));
 
-app.post('/telebirr/notify', wrap(async (req, res) => {
-  const n = req.body || {};
-  if (!verify(n)) return res.status(400).send('bad signature');
-  if (n.trade_status !== 'Completed') return res.json({ code: 0, msg: 'ignored' });
+const haveKey = () => !!E.TELEBIRR_PUBLIC_KEY && E.TELEBIRR_PUBLIC_KEY.trim() !== 'TEMP' && E.TELEBIRR_PUBLIC_KEY.length > 100;
+
+async function settle(orderId, amount, paymentOrderId) {   // idempotent: bid approve + bid_count
   await tx(async c => {
-    const o = (await c.query('select * from orders where id=$1 for update', [n.merch_order_id])).rows[0];
+    const o = (await c.query('select * from orders where id=$1 for update', [orderId])).rows[0];
     if (!o) throw bad('order hin jiru');
     if (o.status === 'paid') return;
-    if (Math.abs(Number(n.total_amount) - Number(o.total)) > 0.001) throw bad('hamma kaffaltii wal hin gitu');
+    if (Math.abs(Number(amount) - Number(o.total)) > 0.001) throw bad('hamma kaffaltii wal hin gitu');
     const r = await c.query("update bids set status='approved' where order_id=$1 and status='unpaid'", [o.id]);
-    await c.query("update orders set status='paid', payment_order_id=$2 where id=$1", [o.id, n.payment_order_id || null]);
+    await c.query("update orders set status='paid', payment_order_id=$2 where id=$1", [o.id, paymentOrderId || null]);
     await c.query('update auctions set bid_count=bid_count+$2 where id=$1', [o.auction_id, r.rowCount]);
   });
+}
+
+async function queryOrder(orderId) {   // telebirr: /payment/v1/merchant/queryOrder
+  const { token } = await post('/payment/v1/token', { appSecret: E.TELEBIRR_APP_SECRET });
+  if (!token) throw bad('Telebirr token hin argamne', 502);
+  const body = { timestamp: String(Math.floor(Date.now() / 1000)), nonce_str: crypto.randomBytes(16).toString('hex'),
+    method: 'payment.queryorder', version: '1.0',
+    biz_content: { appid: E.MERCHANT_APP_ID, merch_code: E.MERCH_CODE, merch_order_id: orderId } };
+  body.sign = sign(toStr(body)); body.sign_type = 'SHA256WithRSA';
+  return post('/payment/v1/merchant/queryOrder', body, { Authorization: token });
+}
+
+const lastCheck = new Map();
+async function reconcile(orderId) {
+  if (Date.now() - (lastCheck.get(orderId) || 0) < 15000) return;   // throttle
+  lastCheck.set(orderId, Date.now());
+  const r = await queryOrder(orderId);
+  if (!r || r.result !== 'SUCCESS' || !r.biz_content) return;
+  if (haveKey() && !verify(r)) { console.error('queryOrder: bad response signature'); return; }
+  const b = r.biz_content;
+  if ([b.trade_status, b.order_status].includes('PAY_SUCCESS')) await settle(orderId, b.total_amount, b.payment_order_id);
+}
+
+app.post('/telebirr/notify', wrap(async (req, res) => {
+  const n = req.body || {};
+  if (!/^[A-Za-z0-9]+$/.test(String(n.merch_order_id || ''))) return res.status(400).send('bad order');
+  if (haveKey()) {                                   // public key jira: mallattoo mirkaneessi
+    if (!verify(n)) return res.status(400).send('bad signature');
+    if (n.trade_status === 'Completed') await settle(n.merch_order_id, n.total_amount, n.payment_order_id);
+  } else {                                           // public key hin jiru: body hin amanin, telebirr irraa gaafadhu
+    lastCheck.delete(n.merch_order_id);
+    await reconcile(n.merch_order_id);
+  }
   res.json({ code: 0, msg: 'success' });
 }));
 
