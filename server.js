@@ -42,9 +42,28 @@ function post(p, body, headers = {}) {
   });
 }
 
+async function checkout(orderId, title, total, inApp) {
+  const { token } = await post('/payment/v1/token', { appSecret: E.TELEBIRR_APP_SECRET });
+  if (!token) throw bad('Telebirr token hin argamne', 502);
+  const body = { timestamp: String(Math.floor(Date.now() / 1000)), nonce_str: crypto.randomBytes(16).toString('hex'),
+  method: 'payment.preorder', version: '1.0',
+  biz_content: { notify_url: E.NOTIFY_URL, appid: E.MERCHANT_APP_ID, merch_code: E.MERCH_CODE, merch_order_id: orderId,
+  trade_type: inApp ? 'InApp' : 'Checkout', title: String(title).slice(0, 60), total_amount: total.toFixed(2),
+  trans_currency: 'ETB', timeout_express: '120m', business_type: 'BuyGoods', payee_identifier: E.MERCH_CODE,
+  payee_identifier_type: '04', payee_type: '5000', redirect_url: E.SITE_URL } };
+  body.sign = sign(toStr(body)); body.sign_type = 'SHA256WithRSA';
+  const pre = await post('/payment/v1/merchant/preOrder', body, { Authorization: token });
+  const prepay = pre && pre.biz_content && pre.biz_content.prepay_id;
+  if (!prepay) { console.error(pre); throw bad("Order uumuun hin danda'amne", 502); }
+  const m = { appid: E.MERCHANT_APP_ID, merch_code: E.MERCH_CODE, nonce_str: crypto.randomBytes(16).toString('hex'),
+  prepay_id: prepay, timestamp: String(Math.floor(Date.now() / 1000)) };
+  const raw = toStr(m).trim(), sg = sign(raw);
+  return { rawRequest: `${raw}&sign=${sg}&sign_type=SHA256WithRSA`, checkoutUrl: `${E.WEB_BASE}${raw}&sign=${sg}&sign_type=SHA256WithRSA&version=1.0&trade_type=Checkout` };
+}
+
 // ---- Maamilaa ----
 const A = `id, item_name "itemName", item_image "itemImage", service_fee::float "serviceFee", auction_code "auctionCode",
-  end_time::float "endTime", views, bid_count "bidCount", is_closed "isClosed", is_winner_published "isWinnerPublished", winner`;
+  end_time::float "endTime", views, bid_count "bidCount", is_closed "isClosed", is_winner_published "isWinnerPublished", winner, winner_paid "winnerPaid"`;
 app.get('/api/auctions', wrap(async (req, res) => res.json((await q(`select ${A} from auctions order by created_at`)).rows)));
 app.post('/api/auctions/:id/view', wrap(async (req, res) => { await q('update auctions set views=views+1 where id=$1', [req.params.id]); res.json({ ok: 1 }); }));
 app.get('/api/auctions/:id/my-bids', wrap(async (req, res) => {
@@ -52,7 +71,7 @@ app.get('/api/auctions/:id/my-bids', wrap(async (req, res) => {
   const un = (await q("select distinct order_id from bids where auction_id=$1 and uid=$2 and status='unpaid' and created_at>$3",
     [req.params.id, uid, Date.now() - 3 * 3600e3])).rows;
   un.forEach(o => reconcile(o.order_id).catch(e => console.error('reconcile', e.message)));
-  res.json((await q('select amount, status, created_at::float "createdAt" from bids where auction_id=$1 and uid=$2 order by created_at', [req.params.id, uid])).rows); }));
+  res.json((await q('select b.amount, b.status, b.created_at::float "createdAt", (a.is_winner_published and a.winner_bid_id = b.id) as win from bids b join auctions a on a.id=b.auction_id where b.auction_id=$1 and b.uid=$2 order by b.created_at', [req.params.id, uid])).rows); }));
 
 app.post('/api/order', wrap(async (req, res) => {
   const uid = req.get('x-uid') || '';
@@ -71,22 +90,8 @@ app.post('/api/order', wrap(async (req, res) => {
         [a.id, uid, String(name).trim(), phone, list[i], orderId, now + i]);
   });
   try {
-  const { token } = await post('/payment/v1/token', { appSecret: E.TELEBIRR_APP_SECRET });
-    if (!token) throw bad('Telebirr token hin argamne', 502);
-    const body = { timestamp: String(Math.floor(Date.now() / 1000)), nonce_str: crypto.randomBytes(16).toString('hex'),
-      method: 'payment.preorder', version: '1.0',
-      biz_content: { notify_url: E.NOTIFY_URL, appid: E.MERCHANT_APP_ID, merch_code: E.MERCH_CODE, merch_order_id: orderId,
-        trade_type: inApp ? 'InApp' : 'Checkout', title: String(a.itemName).slice(0, 60), total_amount: total.toFixed(2),
-        trans_currency: 'ETB', timeout_express: '120m', business_type: 'BuyGoods', payee_identifier: E.MERCH_CODE,
-        payee_identifier_type: '04', payee_type: '5000', redirect_url: E.SITE_URL } };
-    body.sign = sign(toStr(body)); body.sign_type = 'SHA256WithRSA';
-    const pre = await post('/payment/v1/merchant/preOrder', body, { Authorization: token });
-    const prepay = pre && pre.biz_content && pre.biz_content.prepay_id;
-    if (!prepay) { console.error(pre); throw bad("Order uumuun hin danda'amne", 502); }
-    const m = { appid: E.MERCHANT_APP_ID, merch_code: E.MERCH_CODE, nonce_str: crypto.randomBytes(16).toString('hex'),
-      prepay_id: prepay, timestamp: String(Math.floor(Date.now() / 1000)) };
-    const raw = toStr(m).trim(), sg = sign(raw);
-    res.json({ orderId, rawRequest: `${raw}&sign=${sg}&sign_type=SHA256WithRSA`, checkoutUrl: `${E.WEB_BASE}${raw}&sign=${sg}&sign_type=SHA256WithRSA&version=1.0&trade_type=Checkout` });
+    const out = await checkout(orderId, a.itemName, total, inApp);
+    res.json({ orderId, ...out });
   } catch (e) {
     console.error('telebirr order failed:', e);
     await q('delete from bids where order_id=$1', [orderId]); await q('delete from orders where id=$1', [orderId]);
@@ -165,6 +170,7 @@ app.put('/api/admin/auctions/:id', adm, wrap(async (req, res) => {
   const sets = [], vals = [];
   for (const [k, col] of Object.entries(F)) if (k in req.body) { vals.push(req.body[k]); sets.push(`${col}=$${vals.length}`); }
   if ('winner' in req.body) { vals.push(req.body.winner ? JSON.stringify(req.body.winner) : null); sets.push(`winner=$${vals.length}`); }
+  if (req.body.isWinnerPublished === false) sets.push('winner_bid_id=null', 'winner_uid=null', 'winner_paid=false');
   if (!sets.length) throw bad('Jijjiirama hin jiru');
   vals.push(req.params.id); await q(`update auctions set ${sets.join(',')} where id=$${vals.length}`, vals); res.json({ ok: 1 }); }));
 app.delete('/api/admin/auctions/:id', adm, wrap(async (req, res) => { await q('delete from auctions where id=$1', [req.params.id]); res.json({ ok: 1 }); }));
@@ -175,9 +181,23 @@ app.put('/api/admin/bids/:id', adm, wrap(async (req, res) => {
   await q('update bids set status=$2 where id=$1', [req.params.id, s]);
   await q("update auctions set bid_count=(select count(*) from bids where auction_id=auctions.id and status='approved') where id=(select auction_id from bids where id=$1)", [req.params.id]);
   res.json({ ok: 1 }); }));
+app.post('/api/admin/auctions/:id/publish', adm, wrap(async (req, res) => {
+  const bids = (await q("select id, uid, name, phone, amount from bids where auction_id=$1 and status='approved'", [req.params.id])).rows;
+  const f = {}; bids.forEach(b => f[b.amount] = (f[b.amount] || 0) + 1);
+  const u = bids.filter(b => f[b.amount] === 1), w = u.length ? u.reduce((m, b) => b.amount < m.amount ? b : m) : null;
+  const ph = w ? w.phone.slice(0, 4) + '****' + w.phone.slice(-2) : '';
+  await q('update auctions set is_winner_published=true, is_closed=true, winner=$2, winner_bid_id=$3, winner_uid=$4, winner_paid=false where id=$1',
+    [req.params.id, w ? JSON.stringify({ name: w.name, phone: ph, amount: w.amount }) : null, w ? w.id : null, w ? w.uid : null]);
+  res.json({ ok: 1 }); }));
+app.post('/api/admin/auctions/:id/unpublish', adm, wrap(async (req, res) => {
+  await q('update auctions set is_winner_published=false, winner=null, winner_bid_id=null, winner_uid=null, winner_paid=false where id=$1', [req.params.id]);
+  res.json({ ok: 1 }); }));
+app.post('/api/admin/auctions/:id/winner-paid', adm, wrap(async (req, res) => {
+  await q('update auctions set winner_paid=$2 where id=$1 and is_winner_published', [req.params.id, !!(req.body || {}).paid]);
+  res.json({ ok: 1 }); }));
 app.post('/api/admin/auctions/:id/reset', adm, wrap(async (req, res) => {
   await q('delete from bids where auction_id=$1', [req.params.id]);
-  await q('update auctions set views=0,bid_count=0,winner=null,is_closed=false,is_winner_published=false,auction_code=$2 where id=$1',
+  await q('update auctions set views=0,bid_count=0,winner=null,is_closed=false,is_winner_published=false,winner_bid_id=null,winner_uid=null,winner_paid=false,auction_code=$2 where id=$1',
     [req.params.id, String(Math.floor(100 + Math.random() * 900))]); res.json({ ok: 1 }); }));
 
 app.listen(E.PORT || 3000, () => console.log('Narobika server ON'));
