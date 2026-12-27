@@ -1,9 +1,9 @@
 const path = require('path'), crypto = require('crypto');
 const express = require('express'), { Pool } = require('pg');
-const { fetch: uf, Agent } = require('undici');
+const https = require('https');
 const E = process.env, C = crypto.constants;
 const pool = new Pool({ connectionString: E.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-const ag = new Agent({ connect: { rejectUnauthorized: E.TLS_STRICT === '1' } });
+const agent = new https.Agent({ rejectUnauthorized: E.TLS_STRICT === '1' });   // test server: self-signed
 const app = express();
 app.use(express.json({ limit: '2mb', type: ['application/json', 'text/*'] }));
 const q = (t, p) => pool.query(t, p);
@@ -29,10 +29,17 @@ const sign = s => crypto.sign('sha256', Buffer.from(s), { key: pem(E.TELEBIRR_PR
   padding: C.RSA_PKCS1_PSS_PADDING, saltLength: C.RSA_PSS_SALTLEN_DIGEST }).toString('base64');
 const verify = o => { try { return crypto.verify('sha256', Buffer.from(toStr(o)), { key: pem(E.TELEBIRR_PUBLIC_KEY, 'PUBLIC KEY'),
   padding: C.RSA_PKCS1_PSS_PADDING, saltLength: C.RSA_PSS_SALTLEN_AUTO }, Buffer.from(o.sign || '', 'base64')); } catch { return false; } };
-async function post(p, body, headers = {}) {
-  const r = await uf(E.BASE_URL + p, { method: 'POST', dispatcher: ag, body: JSON.stringify(body),
-    headers: { 'Content-Type': 'application/json', 'X-APP-Key': E.FABRIC_APP_ID, ...headers } });
-  return r.json();
+function post(p, body, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(E.BASE_URL + p), data = JSON.stringify(body);
+    const r = https.request({ hostname: u.hostname, port: u.port || 443, path: u.pathname + u.search, method: 'POST', agent, timeout: 20000,
+      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data), 'X-APP-Key': E.FABRIC_APP_ID, ...headers } }, res => {
+      let t = ''; res.on('data', d => t += d);
+      res.on('end', () => { try { resolve(JSON.parse(t)); } catch { reject(new Error('Telebirr deebii JSON miti: ' + t.slice(0, 100))); } });
+    });
+    r.on('timeout', () => r.destroy(new Error('Telebirr timeout')));
+    r.on('error', reject); r.write(data); r.end();
+  });
 }
 
 // ---- Maamilaa ----
