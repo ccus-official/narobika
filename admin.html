@@ -31,6 +31,8 @@
       <b id="wn" class="text-base">---</b><p id="wp" class="text-slate-600"></p></div>
     <div class="text-right"><b id="wa" class="text-2xl text-emerald-600">---</b> Br</div></div>
 
+  <button id="wpaid" class="hidden w-full bg-amber-500 text-white font-bold py-2.5 rounded-xl"></button>
+
   <form id="sf" class="bg-white rounded-2xl p-4 shadow-sm space-y-2.5">
     <b id="mode" class="uppercase text-indigo-700">Edit</b>
     <input id="iname" required placeholder="Maqaa meeshaa" class="w-full bg-slate-50 border rounded-xl px-3 py-2 font-semibold">
@@ -87,7 +89,10 @@ function renderList() { $('cnt').textContent = items.length;
     <button data-sel="${esc(i.id)}" class="text-left flex-1"><b>${esc(i.itemName)}</b> <span class="text-indigo-600">#${esc(i.auctionCode)}</span><br><span class="text-slate-500">Views ${i.views || 0} • Bids ${i.bidCount || 0}</span></button>
     <button data-del="${esc(i.id)}" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-600">🗑</button></div>`).join(''); }
 function renderBids() { const { f, w } = winnerOf(); $('bc').textContent = bids.length;
-  $('wn').textContent = w ? w.name : 'Hanga ammaatti hin jiru'; $('wp').textContent = w ? 'Bilbila: ' + w.phone : ''; $('wa').textContent = w ? w.amount : '---';
+  $('wn').textContent = w ? w.name : 'Hanga ammaatti hin jiru'; $('wp').textContent = w ? 'Bilbila: ' + w.phone + (cur() && cur().isWinnerPublished ? (cur().winnerPaid ? ' • ✅ gatii kaffalameera' : ' • ⏳ gatii hin kaffalamne') : '') : ''; $('wa').textContent = w ? w.amount : '---';
+  const ci = cur(), showPaid = !!(ci && ci.isWinnerPublished && w);
+  $('wpaid').classList.toggle('hidden', !showPaid);
+  if (showPaid) $('wpaid').textContent = ci.winnerPaid ? '↩ Gatii kaffalameera: haquuf tuqi' : '✅ Gatii injifataa harkaan kaffalameera';
   const i = cur(); $('pub').textContent = i && i.isWinnerPublished ? 'Labsii Dhoksi' : '🏆 Injifataa Labsi';
   const tag = b => b.status === 'approved' ? (w && b.id === w.id ? '🏆 Injifataa' : f[b.amount] === 1 ? '✅ Addaa' : `Irra deddeebi'ame (${f[b.amount]}x)`) : b.status === 'rejected' ? '❌ Rejected' : '⏳ Kaffaltii hin mirkanoofne';
   $('bids').innerHTML = [...bids].reverse().map(b => `<div class="p-2.5 rounded-xl border ${w && b.id === w.id ? 'border-emerald-400 bg-emerald-50' : 'bg-slate-50'}">
@@ -129,11 +134,12 @@ $('list').onclick = async e => { const s = e.target.closest('[data-sel]'), d = e
 $('bids').onclick = async e => { const b = e.target.closest('[data-st]'); if (!b) return;
   try { await api('/api/admin/bids/' + b.dataset.b, 'PUT', { status: b.dataset.st }); await load(); } catch (x) { alert(x.message); } };
 $('pub').onclick = async () => { const i = cur(); if (!i) return;
-  try { if (i.isWinnerPublished) { await api('/api/admin/auctions/' + aid, 'PUT', { isWinnerPublished: false, winner: null }); return load(); }
+  try { if (i.isWinnerPublished) { await api('/api/admin/auctions/' + aid + '/unpublish', 'POST'); return load(); }
     if (!confirm('Injifataa ifatti labsuu?')) return;
-    const { w } = winnerOf(), ph = w ? w.phone.slice(0, 4) + '****' + w.phone.slice(-2) : '';
-    await api('/api/admin/auctions/' + aid, 'PUT', { isWinnerPublished: true, isClosed: true, winner: w ? { name: w.name, phone: ph, amount: w.amount } : null }); load();
+    await api('/api/admin/auctions/' + aid + '/publish', 'POST'); load();
   } catch (x) { alert(x.message); } };
+$('wpaid').onclick = async () => { const i = cur(); if (!i) return;
+  try { await api('/api/admin/auctions/' + aid + '/winner-paid', 'POST', { paid: !i.winnerPaid }); load(); } catch (x) { alert(x.message); } };
 $('reset').onclick = async () => { const i = cur(); if (!i || !confirm('Bid hunda haqee code haaraa uumuu?')) return;
   try { await api('/api/admin/auctions/' + aid + '/reset', 'POST'); await load(); fill(); } catch (x) { alert(x.message); } };
 </script>
