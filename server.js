@@ -63,22 +63,28 @@ app.post('/api/order', wrap(async (req, res) => {
       await c.query('insert into bids(auction_id,uid,name,phone,amount,order_id,created_at) values($1,$2,$3,$4,$5,$6,$7)',
         [a.id, uid, String(name).trim(), phone, list[i], orderId, now + i]);
   });
+  try {
   const { token } = await post('/payment/v1/token', { appSecret: E.TELEBIRR_APP_SECRET });
-  if (!token) throw bad('Telebirr token hin argamne', 502);
-  const body = { timestamp: String(Math.floor(Date.now() / 1000)), nonce_str: crypto.randomBytes(16).toString('hex'),
-    method: 'payment.preorder', version: '1.0',
-    biz_content: { notify_url: E.NOTIFY_URL, appid: E.MERCHANT_APP_ID, merch_code: E.MERCH_CODE, merch_order_id: orderId,
-      trade_type: inApp ? 'InApp' : 'Checkout', title: String(a.itemName).slice(0, 60), total_amount: total.toFixed(2),
-      trans_currency: 'ETB', timeout_express: '120m', business_type: 'BuyGoods', payee_identifier: E.MERCH_CODE,
-      payee_identifier_type: '04', payee_type: '5000', redirect_url: E.SITE_URL } };
-  body.sign = sign(toStr(body)); body.sign_type = 'SHA256WithRSA';
-  const pre = await post('/payment/v1/merchant/preOrder', body, { Authorization: token });
-  const prepay = pre && pre.biz_content && pre.biz_content.prepay_id;
-  if (!prepay) { console.error(pre); throw bad("Order uumuun hin danda'amne", 502); }
-  const m = { appid: E.MERCHANT_APP_ID, merch_code: E.MERCH_CODE, nonce_str: crypto.randomBytes(16).toString('hex'),
-    prepay_id: prepay, timestamp: String(Math.floor(Date.now() / 1000)) };
-  const raw = toStr(m).trim(), sg = sign(raw);
-  res.json({ orderId, rawRequest: `${raw}&sign=${sg}&sign_type=SHA256WithRSA`, checkoutUrl: `${E.WEB_BASE}${raw}&sign=${sg}&sign_type=SHA256WithRSA&version=1.0&trade_type=Checkout` });
+    if (!token) throw bad('Telebirr token hin argamne', 502);
+    const body = { timestamp: String(Math.floor(Date.now() / 1000)), nonce_str: crypto.randomBytes(16).toString('hex'),
+      method: 'payment.preorder', version: '1.0',
+      biz_content: { notify_url: E.NOTIFY_URL, appid: E.MERCHANT_APP_ID, merch_code: E.MERCH_CODE, merch_order_id: orderId,
+        trade_type: inApp ? 'InApp' : 'Checkout', title: String(a.itemName).slice(0, 60), total_amount: total.toFixed(2),
+        trans_currency: 'ETB', timeout_express: '120m', business_type: 'BuyGoods', payee_identifier: E.MERCH_CODE,
+        payee_identifier_type: '04', payee_type: '5000', redirect_url: E.SITE_URL } };
+    body.sign = sign(toStr(body)); body.sign_type = 'SHA256WithRSA';
+    const pre = await post('/payment/v1/merchant/preOrder', body, { Authorization: token });
+    const prepay = pre && pre.biz_content && pre.biz_content.prepay_id;
+    if (!prepay) { console.error(pre); throw bad("Order uumuun hin danda'amne", 502); }
+    const m = { appid: E.MERCHANT_APP_ID, merch_code: E.MERCH_CODE, nonce_str: crypto.randomBytes(16).toString('hex'),
+      prepay_id: prepay, timestamp: String(Math.floor(Date.now() / 1000)) };
+    const raw = toStr(m).trim(), sg = sign(raw);
+    res.json({ orderId, rawRequest: `${raw}&sign=${sg}&sign_type=SHA256WithRSA`, checkoutUrl: `${E.WEB_BASE}${raw}&sign=${sg}&sign_type=SHA256WithRSA&version=1.0&trade_type=Checkout` });
+  } catch (e) {
+    console.error('telebirr order failed:', e);
+    await q('delete from bids where order_id=$1', [orderId]); await q('delete from orders where id=$1', [orderId]);
+    throw bad('Telebirr dogoggora: ' + (e.status ? e.message : ((e.cause && e.cause.code) || e.message)), 502);
+  }
 }));
 
 const haveKey = () => !!E.TELEBIRR_PUBLIC_KEY && E.TELEBIRR_PUBLIC_KEY.trim() !== 'TEMP' && E.TELEBIRR_PUBLIC_KEY.length > 100;
