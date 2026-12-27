@@ -22,6 +22,13 @@
   </div>
   <div id="wait" class="hidden bg-amber-50 border border-amber-300 rounded-2xl p-3 text-center text-xs font-semibold text-amber-900">⏳ Yeroon xumurameera. Bu'aan madaallii eega jira.</div>
 
+  <div id="winpay" class="hidden bg-emerald-50 border-2 border-emerald-500 rounded-2xl p-4 text-center space-y-2">
+    <p class="font-extrabold text-emerald-800">🎉 Baga gammaddan! Atis injifatte.</p>
+    <p class="text-xs text-slate-700">Meeshaa yeroo fudhattu gatii injifataa <b id="wpAmt"></b> <b>harkaan</b> kaffaluu qabda.</p>
+    <p class="text-xs text-slate-600">Nu bilbilaan isin quunnama. Yeroo dhuftu ID fi ragaa teessoo fidi.</p>
+    <p id="wpMsg" class="text-xs font-semibold"></p>
+  </div>
+
   <div class="bg-white rounded-2xl p-4 shadow-sm space-y-3">
     <div class="bg-slate-50 rounded-xl p-3 flex justify-center min-h-[140px] items-center">
       <img id="img" class="hidden max-h-44 object-contain rounded-lg" alt=""><span id="noimg" class="text-5xl">🎁</span></div>
@@ -49,17 +56,64 @@
   <div class="text-center"><button id="tcBtn" class="text-xs font-bold text-slate-500 underline">Terms and Conditions Will Apply</button></div>
 </main>
 
+<div id="cb" class="hidden fixed inset-0 bg-black/70 z-50 p-4 items-center justify-center">
+  <div class="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 text-xs space-y-3">
+    <h3 class="font-extrabold text-base text-center">Confirm Your Bid</h3>
+    <div class="space-y-1.5">
+      <p class="flex justify-between gap-3"><span class="text-slate-500">Your Bid Item:</span><b id="cbItem" class="text-right"></b></p>
+      <p class="flex justify-between gap-3"><span class="text-slate-500">Your Bid Amount:</span><b id="cbAmt" class="text-right"></b></p>
+      <p class="flex justify-between gap-3"><span class="text-slate-500">Bid Service Fee:</span><b class="text-right"><span id="cbFee"></span> <span class="text-rose-600">Non-refundable</span></b></p>
+    </div>
+    <p class="text-slate-600 leading-relaxed bg-slate-50 rounded-xl p-3">The bid service fee is non-refundable and is paid to participate in the auction. The amount submitted as a bid is not charged at the time of placing the bid. In this auction, winners are determined based on the lowest unique bid submitted among all participants. Only participants who win the auction will be required to pay the amount of their winning bid, in addition to the participation fee.</p>
+    <label class="flex items-start gap-2"><input type="checkbox" id="cbAgree" class="mt-0.5"><span>I agree to continue</span></label>
+    <button id="cbGo" disabled class="w-full py-3 rounded-xl bg-emerald-600 text-white font-extrabold disabled:opacity-40">Confirm &amp; Continue</button>
+    <button id="cbCancel" type="button" class="w-full text-slate-500 underline">Cancel</button>
+  </div>
+</div>
+
 <div id="tc" class="hidden fixed inset-0 bg-black/70 z-50 p-4 items-center justify-center">
   <div class="bg-white rounded-2xl max-w-md w-full max-h-[85vh] overflow-y-auto p-5 text-xs space-y-2">
     <h3 class="font-extrabold text-sm">TERMS AND CONDITIONS</h3>
-    <p>1. Umurii 18+ ta'uu qaba; account tokko qofa.</p>
-    <p>2. Injifataan inni gatii gadi aanaa kan namni tokko qofti dhiyeesse (lowest unique bid).</p>
-    <p>3. Bid Service Fee ifatti agarsiifama; bid tokko erga galmaa'ee booda deebi'ee hin kaffalamu (seera biraan alatti).</p>
-    <p>4. Bid kaffaltii Telebirr mirkanaa'e qofa caalbaasii keessatti ni lakkaa'ama.</p>
-    <p>5. Injifataan guyyaa 14 keessatti odeeffannoo isaa mirkaneessuu qaba; Organizer sa'aatii 72 keessatti mirkaneessa.</p>
-    <p>6. Account baay'ee, bot, fi walitti-tumsa gatii sobuu dhorkaadha.</p>
-    <p>7. Odeeffannoon dhuunfaa tajaajila qofaaf fayyadama; Telebirr waliin qofa ni qoodama.</p>
-    <p>8. Seerri Ityoophiyaa ni hojjeta. Gaaffii: [Support contact guuti].</p>
+    <h4 class="font-extrabold pt-1">1. The Contract</h4>
+    <p class="">This contract sets out the complete Terms and Conditions (hereinafter called &quot;These Terms and Conditions&quot;) which shall be applicable to the reverse auction service.</p>
+    <p class="">These Terms and Conditions, as well as any related amendments or changes, become effective once a user/bidder has read and accepted them (by clicking the &quot;I agree&quot; option).</p>
+    <h4 class="font-extrabold pt-1">2. Definitions</h4>
+    <p class="">In these Terms and Conditions, the following words and expressions bear the meanings below:</p>
+    <ul class="list-disc pl-4 space-y-1"><li>&quot;Platform&quot; means the mobile application, website, or digital system that operates the Auction service.</li><li>&quot;User / Bidder&quot; means any person who registers or participates in the Auction by placing bids.</li><li>&quot;Bid amount&quot; means a monetary amount submitted by a user during the Auction.</li><li>&quot;Unique Bid&quot; means a bid amount submitted by only one participant.</li><li>&quot;Not unique bid&quot; means a bid (up to two decimal places) that duplicates any other registered bid by any user for a particular auction (the same amount placed by two or more users).</li><li>&quot;Lowest &amp; Unique Bid&quot; means the lowest bid that is placed by one user only and not placed in the same amount by any other user.</li><li>&quot;Winning Bid amount&quot; means the lowest unique bid amount submitted during the Auction period.</li><li>&quot;Auction&quot; means a unique auction according to the auction format specified as Reverse / Unique Auction.</li><li>&quot;RRP (Recommended Retail Price)&quot; means the actual retail price for a specific Item as originally purchased or supplied by the supplier.</li><li>&quot;Organizer&quot; means the owner and operator of the Platform (Narobika).</li><li>&quot;Payment Provider&quot; means telebirr (Ethio telecom).</li><li>&quot;Non-refundable fee&quot; means a charge that is not returned to the customer under any circumstances after payment is made.</li><li>&quot;Bid Service fee&quot; means the amount paid to place a bid and participate in an auction.</li></ul>
+    <h4 class="font-extrabold pt-1">3. Eligibility and Auction Rules</h4>
+    <p class="font-bold">Eligibility</p>
+    <ul class="list-disc pl-4 space-y-1"><li>Participants must have the legal capacity to enter into contracts under the laws of the Federal Democratic Republic of Ethiopia.</li><li>Users must be above 18 years old.</li><li>Users must register with one account.</li><li>Users must provide valid contact details.</li><li>Winners must submit ID and address proof.</li><li>The platform may require users to provide identification or verification before claiming a prize.</li></ul>
+    <p class="font-bold">Auction Rules</p>
+    <ul class="list-disc pl-4 space-y-1"><li>The Auction operates based on the Lowest Unique Bid model. The minimum bid amount for an auction is 1.00 birr.</li><li>The winner of the Auction is the participant who submits the lowest bid amount that no other participant has submitted.</li><li>If two or more participants submit the same bid amount, that bid amount is no longer considered unique and cannot win.</li><li>The platform&#x27;s system will automatically determine the winning bid at the end of the Auction period.</li><li>All system records related to bids and auction results shall be considered final.</li></ul>
+    <h4 class="font-extrabold pt-1">4. Bid Service Fee, Winner Notification and Process</h4>
+    <p class="font-bold">Bid Service Fee</p>
+    <ul class="list-disc pl-4 space-y-1"><li>To participate in the Auction, users must pay a Bid Service Fee (ticket fee).</li><li>The Bid Service Fee allows users to submit bids according to the rules of the Auction.</li><li>All Bid Service Fees (ticket fees) are strictly non-refundable, regardless of whether the user wins or loses the Auction, and whether the user chooses to stop participating.</li><li>Winners shall also bear any mandatory government contributions or statutory deductions that apply now or in the future.</li><li>For movable and non-movable items such as houses and vehicles, winners will pay fees related to ownership claim, government services or tax when they receive the item.</li></ul>
+    <p class="font-bold">Winner Notification</p>
+    <ul class="list-disc pl-4 space-y-1"><li>The winner will be notified through SMS, phone call, or via the platform.</li><li>The winner must respond within the time specified by the platform. Failure to respond within the required time may result in forfeiture of the prize.</li><li>By activating the service, the user agrees to receive transactional SMS (bid confirmations, winner alerts) and occasional promotional alerts regarding new auctions.</li></ul>
+    <p class="font-bold">Winner Process</p>
+    <ul class="list-disc pl-4 space-y-1"><li>Winners will be contacted within 3 days after the results are verified. The verification process may take up to 72 hours. Winners must confirm their details within 14 days of notification, failing which the prize will be forfeited.</li></ul>
+    <h4 class="font-extrabold pt-1">5. Prize Claim and Delivery, Returns, Warranty, Taxes and Publicity Consent</h4>
+    <ul class="list-disc pl-4 space-y-1"><li>Items are collected from designated locations. Damaged goods must be reported immediately. Dispatch is usually within 3 days after payment.</li><li>The winner must complete any required verification process before claiming the prize.</li><li>The platform or its authorized agents will communicate the delivery or collection procedure.</li></ul>
+    <p class="font-bold">Returns &amp; Refunds</p>
+    <ul class="list-disc pl-4 space-y-1"><li>Faulty items may, at the platform&#x27;s discretion, be repaired, replaced, or refunded.</li><li>Any misuse, negligence, or unauthorized modification of the item voids all return rights.</li><li>Opened media or software items are non-returnable unless proven faulty.</li><li>Where applicable, users are responsible for backing up any data before returning electronic items.</li></ul>
+    <p class="">Warranty: Products carry the manufacturer&#x27;s warranty only (if applicable).</p>
+    <p class="">Payment and Taxes: Winners pay the winning bid price, together with any mandatory government contributions or statutory deductions that may apply now or in the future.</p>
+    <p class="">Publicity Consent: By accepting the prize, the winner agrees to allow the organizer to use their name, photograph and video for promotional and marketing purposes. No additional payment is required for this.</p>
+    <h4 class="font-extrabold pt-1">6. System Auditability, Fraud and Misuse</h4>
+    <p class="font-bold">System Auditability</p>
+    <ul class="list-disc pl-4 space-y-1"><li>The organizer reserves the right to audit and verify all transactions, entries, and system activities related to the promotion to ensure fairness, transparency, and compliance with the rules.</li><li>Any irregular, fraudulent, or suspicious activity may result in disqualification at the organizer&#x27;s discretion.</li></ul>
+    <p class="font-bold">Fraud and Misuse</p>
+    <ul class="list-disc pl-4 space-y-1"><li>The Organizer reserves the right to suspend or terminate accounts that: use multiple accounts to manipulate the Auction; attempt to interfere with the system; or violate these Terms and Conditions.</li><li>Users must not coordinate with others to block or manipulate bid amounts (including eliminating low unique bids) to gain an unfair advantage. Any such activity may result in disqualification or account suspension.</li><li>Transactions are subject to NBE daily transaction limits and anti-money laundering (AML) monitoring.</li><li>The Organizer and the Payment Provider (telebirr / Ethio telecom) reserve the right to investigate suspicious activity and to hold or reverse transactions deemed suspicious or fraudulent.</li><li>Such users may be disqualified from the Auction without refund of any fees paid.</li></ul>
+    <h4 class="font-extrabold pt-1">7. Limitation of Liability &amp; Force Majeure</h4>
+    <p class="">Limitation of Liability: The platform owner shall not be liable for network interruptions, system delays or technical issues, or errors caused by user devices or telecommunications services.</p>
+    <p class="">Force Majeure: The organizer shall not be held liable for any delay, interruption, or cancellation of the auction due to events beyond its reasonable control, including but not limited to nationwide internet outages, system failures, natural disasters, acts of government, regulatory changes, or other unforeseen circumstances.</p>
+    <p class="">In such events, the organizer reserves the right to suspend, modify, or terminate the auction, and to resume it once normal conditions are restored.</p>
+    <h4 class="font-extrabold pt-1">8. Changes to the Terms</h4>
+    <p class="">The platform may update or modify these Terms and Conditions at any time. Continued use of the Auction service constitutes acceptance of the updated terms.</p>
+    <h4 class="font-extrabold pt-1">9. Governing Law</h4>
+    <p class="">These Terms and Conditions shall be governed by and interpreted in accordance with the laws of the Federal Democratic Republic of Ethiopia.</p>
+    <h4 class="font-extrabold pt-1">10. Dispute Resolution</h4>
+    <p class="">In the event of any dispute arising from the process, the organizer&#x27;s decision shall be final and binding. However, participants may submit complaints or disputes through the official support channel within 24 hours for review and resolution.</p>
     <button id="tcClose" class="w-full mt-2 py-2.5 rounded-xl bg-emerald-600 text-white font-extrabold">I AGREE</button>
   </div>
 </div>
@@ -96,9 +150,12 @@ function render() {
     $('wphone').textContent = w ? 'Bilbila: ' + w.phone : ''; $('wamt').textContent = w ? w.amount + ' Br' : '---'; }
   const st = { approved: "✅ Mirkanaa'eera", unpaid: '⏳ Kaffaltii eegaa jira', rejected: '❌ Kuffifameera' };
   $('mine').innerHTML = mine.length ? mine.map(b => `<div class="flex justify-between bg-slate-50 p-2 rounded-lg"><b>${esc(b.amount)} Br</b><span>${st[b.status] || ''}</span></div>`).join('') : '<p class="text-slate-500">Gatiin hin jiru.</p>';
+  const isW = mine.some(b => b.win) && i.isWinnerPublished;
+  $('winpay').classList.toggle('hidden', !isW);
+  if (isW) { $('wpAmt').textContent = (i.winner ? i.winner.amount : '') + ' Br'; $('wpMsg').textContent = i.winnerPaid ? '✅ Gatiin kaffalameera.' : ''; }
   total(); tick();
 }
-function total() { const i = cur(); $('total').textContent = ((i ? Number(i.serviceFee) : 0) * Math.max(1, amounts().length)).toFixed(2) + ' Br'; }
+function total() { const i = cur(); $('total').textContent = ((i ? Number(i.serviceFee) : 0) * Math.max(1, new Set(amounts()).size)).toFixed(2) + ' Br'; }
 function tick() { const i = cur(); if (!i) return; const s = Math.max(0, Math.floor((i.endTime - Date.now()) / 1000));
   $('timer').textContent = i.isWinnerPublished ? fmt(0) : fmt(s); if (s === 0 && !i._c) { i._c = 1; render(); } }
 setInterval(tick, 1000);
@@ -117,9 +174,19 @@ $('multi').onclick = () => { multi = !multi; $('amt').placeholder = multi ? 'Fkn
   $('multi').textContent = multi ? '← GATII TOKKO' : '• GATII HEDDUU (2, 5, 9) →'; total(); };
 $('tcBtn').onclick = () => $('tc').classList.replace('hidden', 'flex');
 $('tcClose').onclick = () => $('tc').classList.replace('flex', 'hidden');
-$('form').onsubmit = async e => {
-  e.preventDefault(); const i = cur(), a = amounts(), btn = $('pay');
+$('form').onsubmit = e => {
+  e.preventDefault(); const i = cur(), a = [...new Set(amounts())];
   if (!i || closed(i) || !a.length) return msg('Gatii sirrii galchi.', 'err');
+  $('cbItem').textContent = i.itemName; $('cbAmt').textContent = a.map(x => x.toFixed(2) + ' Br').join(', ');
+  $('cbFee').textContent = (Number(i.serviceFee) * a.length).toFixed(2) + ' Br';
+  $('cbAgree').checked = false; $('cbGo').disabled = true; $('cb').classList.replace('hidden', 'flex');
+};
+$('cbAgree').onchange = () => { $('cbGo').disabled = !$('cbAgree').checked; };
+$('cbCancel').onclick = () => $('cb').classList.replace('flex', 'hidden');
+$('cbGo').onclick = async () => {
+  $('cb').classList.replace('flex', 'hidden');
+  const i = cur(), a = amounts(), btn = $('pay');
+  if (!i || closed(i) || !a.length) return;
   btn.disabled = true; msg('Order qopheessaa jira...');
   try {
     const inApp = !!window.consumerapp;
