@@ -3,7 +3,9 @@ const express = require('express'), { Pool } = require('pg');
 const https = require('https');
 const E = process.env, C = crypto.constants;
 const pool = new Pool({ connectionString: E.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-const agent = new https.Agent({ rejectUnauthorized: E.TLS_STRICT === '1' });   // test server: self-signed
+// Test server (developerportal.ethiotelebirr.et) certificate self-signed ta'a; production (superapp.ethiomobilemoney.et) sirriitti mirkanaa'a.
+const isTestHost = /developerportal\.ethiotelebirr\.et/.test(E.BASE_URL || '');
+const agent = new https.Agent({ rejectUnauthorized: !isTestHost });
 const app = express();
 app.use(express.json({ limit: '2mb', type: ['application/json', 'text/*'] }));
 const q = (t, p) => pool.query(t, p);
