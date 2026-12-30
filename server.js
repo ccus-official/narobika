@@ -7,6 +7,11 @@ const pool = new Pool({ connectionString: E.DATABASE_URL, ssl: { rejectUnauthori
 const isTestHost = /developerportal\.ethiotelebirr\.et/.test(E.BASE_URL || '');
 const agent = new https.Agent({ rejectUnauthorized: !isTestHost });
 const app = express();
+app.use((req, res, next) => {   // mini app (origin adda) API waamuu danda'uuf
+  res.set({ 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, x-uid, Authorization', 'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS' });
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
 app.use(express.json({ limit: '2mb', type: ['application/json', 'text/*'] }));
 const q = (t, p) => pool.query(t, p);
 const bad = (m, s = 400) => Object.assign(new Error(m), { status: s });
@@ -65,7 +70,7 @@ async function checkout(orderId, title, total, inApp) {
 
 // ---- Maamilaa ----
 const A = `id, item_name "itemName", item_image "itemImage", service_fee::float "serviceFee", auction_code "auctionCode",
-  end_time::float "endTime", views, bid_count "bidCount", is_closed "isClosed", is_winner_published "isWinnerPublished", winner, winner_paid "winnerPaid"`;
+  end_time::float "endTime", views, bid_count "bidCount", is_closed "isClosed", is_winner_published "isWinnerPublished", winner, winner_paid "winnerPaid", category`;
 app.get('/api/auctions', wrap(async (req, res) => res.json((await q(`select ${A} from auctions order by created_at`)).rows)));
 app.post('/api/auctions/:id/view', wrap(async (req, res) => { await q('update auctions set views=views+1 where id=$1', [req.params.id]); res.json({ ok: 1 }); }));
 app.get('/api/auctions/:id/my-bids', wrap(async (req, res) => {
@@ -73,15 +78,16 @@ app.get('/api/auctions/:id/my-bids', wrap(async (req, res) => {
   const un = (await q("select distinct order_id from bids where auction_id=$1 and uid=$2 and status='unpaid' and created_at>$3",
     [req.params.id, uid, Date.now() - 3 * 3600e3])).rows;
   un.forEach(o => reconcile(o.order_id).catch(e => console.error('reconcile', e.message)));
-  res.json((await q('select b.amount, b.status, b.created_at::float "createdAt", (a.is_winner_published and a.winner_bid_id = b.id) as win from bids b join auctions a on a.id=b.auction_id where b.auction_id=$1 and b.uid=$2 order by b.created_at', [req.params.id, uid])).rows); }));
+  res.json((await q('select b.amount::float amount, b.status, b.created_at::float "createdAt", (a.is_winner_published and a.winner_bid_id = b.id) as win from bids b join auctions a on a.id=b.auction_id where b.auction_id=$1 and b.uid=$2 order by b.created_at', [req.params.id, uid])).rows); }));
 
 app.post('/api/order', wrap(async (req, res) => {
   const uid = req.get('x-uid') || '';
   if (!/^[0-9a-f-]{36}$/.test(uid)) throw bad('Seensa dogoggora');
   const { auctionId, name, phone, amounts, inApp } = req.body || {};
-  const list = [...new Set((Array.isArray(amounts) ? amounts : []).map(Number))];
-  if (!/^[0-9]{10}$/.test(phone || '') || !String(name || '').trim() || String(name).length > 60 || !list.length || list.length > 20
-      || list.some(n => !Number.isInteger(n) || n < 1 || n > 1000000)) throw bad('Odeeffannoon sirrii miti');
+  const rawAmts = (Array.isArray(amounts) ? amounts : []).map(x => String(x).trim());
+  if (rawAmts.some(x => !/^\d{1,7}(\.\d{1,2})?$/.test(x) || parseFloat(x) < 1)) throw bad('Gatiin xiqqaaf 1.00 Br fi digit 2 qofa (fkn 1.25)');
+  const list = [...new Set(rawAmts.map(x => Math.round(parseFloat(x) * 100)))].map(c => c / 100);
+  if (!/^[0-9]{10}$/.test(phone || '') || !String(name || '').trim() || String(name).length > 60 || !list.length || list.length > 20) throw bad('Odeeffannoon sirrii miti');
   const a = (await q(`select ${A} from auctions where id=$1`, [String(auctionId)])).rows[0];
   if (!a || a.isClosed || a.isWinnerPublished || Date.now() >= a.endTime) throw bad('Caalbaasiin cufameera');
   const total = a.serviceFee * list.length, orderId = crypto.randomBytes(10).toString('hex'), now = Date.now();
@@ -161,14 +167,16 @@ const adm = (req, res, next) => { const [exp, s] = (req.get('authorization') || 
   if (!s || s.length !== 64 || +exp < Date.now() || !crypto.timingSafeEqual(Buffer.from(sig(exp)), Buffer.from(s)))
     return res.status(401).json({ error: 'Seenuu qabda' }); next(); };
 const F = { itemName: 'item_name', itemImage: 'item_image', serviceFee: 'service_fee', auctionCode: 'auction_code',
-  endTime: 'end_time', isClosed: 'is_closed', isWinnerPublished: 'is_winner_published' };
+  endTime: 'end_time', isClosed: 'is_closed', isWinnerPublished: 'is_winner_published', category: 'category' };
+const CATS = ['electronics', 'phones', 'appliances', 'vehicles', 'property', 'other'];
 
 app.post('/api/admin/auctions', adm, wrap(async (req, res) => {
   const b = req.body || {}, id = 'item_' + Date.now();
-  await q('insert into auctions(id,item_name,item_image,service_fee,auction_code,end_time,is_closed,created_at) values($1,$2,$3,$4,$5,$6,$7,$8)',
-    [id, String(b.itemName), b.itemImage || '', Number(b.serviceFee), String(b.auctionCode), Number(b.endTime), Number(b.endTime) <= Date.now(), Date.now()]);
+  await q('insert into auctions(id,item_name,item_image,service_fee,auction_code,end_time,is_closed,created_at,category) values($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+    [id, String(b.itemName), b.itemImage || '', Number(b.serviceFee), String(b.auctionCode), Number(b.endTime), Number(b.endTime) <= Date.now(), Date.now(), CATS.includes(b.category) ? b.category : 'other']);
   res.json({ id }); }));
 app.put('/api/admin/auctions/:id', adm, wrap(async (req, res) => {
+  if ('category' in req.body && !CATS.includes(req.body.category)) throw bad('Gosa dogoggora');
   const sets = [], vals = [];
   for (const [k, col] of Object.entries(F)) if (k in req.body) { vals.push(req.body[k]); sets.push(`${col}=$${vals.length}`); }
   if ('winner' in req.body) { vals.push(req.body.winner ? JSON.stringify(req.body.winner) : null); sets.push(`winner=$${vals.length}`); }
@@ -177,14 +185,14 @@ app.put('/api/admin/auctions/:id', adm, wrap(async (req, res) => {
   vals.push(req.params.id); await q(`update auctions set ${sets.join(',')} where id=$${vals.length}`, vals); res.json({ ok: 1 }); }));
 app.delete('/api/admin/auctions/:id', adm, wrap(async (req, res) => { await q('delete from auctions where id=$1', [req.params.id]); res.json({ ok: 1 }); }));
 app.get('/api/admin/auctions/:id/bids', adm, wrap(async (req, res) => res.json((await q(
-  'select id, name, phone, amount, order_id "refId", status, created_at::float "createdAt" from bids where auction_id=$1 order by created_at', [req.params.id])).rows)));
+  'select id, name, phone, amount::float amount, order_id "refId", status, created_at::float "createdAt" from bids where auction_id=$1 order by created_at', [req.params.id])).rows)));
 app.put('/api/admin/bids/:id', adm, wrap(async (req, res) => {
   const s = (req.body || {}).status; if (!['approved', 'rejected', 'unpaid'].includes(s)) throw bad('status');
   await q('update bids set status=$2 where id=$1', [req.params.id, s]);
   await q("update auctions set bid_count=(select count(*) from bids where auction_id=auctions.id and status='approved') where id=(select auction_id from bids where id=$1)", [req.params.id]);
   res.json({ ok: 1 }); }));
 app.post('/api/admin/auctions/:id/publish', adm, wrap(async (req, res) => {
-  const bids = (await q("select id, uid, name, phone, amount from bids where auction_id=$1 and status='approved'", [req.params.id])).rows;
+  const bids = (await q("select id, uid, name, phone, amount::float amount from bids where auction_id=$1 and status='approved'", [req.params.id])).rows;
   const f = {}; bids.forEach(b => f[b.amount] = (f[b.amount] || 0) + 1);
   const u = bids.filter(b => f[b.amount] === 1), w = u.length ? u.reduce((m, b) => b.amount < m.amount ? b : m) : null;
   const ph = w ? w.phone.slice(0, 4) + '****' + w.phone.slice(-2) : '';
