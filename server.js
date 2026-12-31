@@ -21,7 +21,7 @@ const tx = async fn => { const c = await pool.connect(); try { await c.query('be
   catch (e) { await c.query('rollback'); throw e; } finally { c.release(); } };
 
 // ---- Fuulota (faayilii lameen qofa) ----
-const page = f => (req, res) => res.sendFile(path.join(__dirname, f));
+const page = f => (req, res) => { res.set('Cache-Control', 'no-cache, must-revalidate'); res.sendFile(path.join(__dirname, f)); };
 app.get('/', page('index.html')); app.get('/index.html', page('index.html'));
 app.get(['/admin', '/admin.html'], page('admin.html'));
 app.get('/healthz', (req, res) => res.send('ok'));
