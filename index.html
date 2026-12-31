@@ -27,7 +27,7 @@
 <div id="empty" class="max-w-md mx-auto px-4 mt-8 text-center text-sm text-slate-500" data-i="loading">Loading...</div>
 
 <main id="app" class="max-w-md mx-auto px-3.5 mt-4 space-y-4" hidden>
-  <div class="bg-white rounded-2xl p-3 shadow-sm"><div id="cats" class="flex gap-1.5 overflow-x-auto mb-2"></div><div id="tabs" class="flex gap-1.5 overflow-x-auto"></div></div>
+  <div class="bg-white rounded-2xl p-3 shadow-sm"><div id="cats" class="flex flex-wrap gap-1.5 mb-2"></div><div id="tabs" class="flex flex-col gap-1.5 max-h-72 overflow-y-auto"></div></div>
 
   <div id="win" class="hidden bg-amber-50 border-2 border-amber-400 rounded-2xl p-4 text-center">
     <p class="text-[11px] font-extrabold uppercase text-amber-700" data-i="wTitle"></p>
@@ -156,6 +156,13 @@ function applyLang() {
 }
 
 const cur = () => items.find(i => i.id === aid) || items[0] || null;
+function cleanAmt(v) {   // digit lama qofa: bakka dhumaa 3ffaa gonkumaa hin galu
+  if (!multi) v = v.replace(/,/g, '.');
+  v = v.replace(multi ? /[^0-9.,\s]/g : /[^0-9.]/g, '');
+  return v.split(',').map(p => { const s = p.replace(/^\s+/, ''), lead = p.slice(0, p.length - s.length), d = s.indexOf('.');
+    if (d < 0) return lead + s.slice(0, 7);
+    return lead + s.slice(0, d).slice(0, 7) + '.' + s.slice(d + 1).split('.')[0].slice(0, 2); }).join(',');
+}
 const parseAmts = () => (multi ? $('amt').value.split(',') : [$('amt').value]).map(x => x.trim()).filter(Boolean);
 const amounts = () => parseAmts().filter(x => /^\d{1,7}(\.\d{1,2})?$/.test(x) && parseFloat(x) >= 1).map(x => Math.round(parseFloat(x) * 100) / 100);
 const pad = n => String(n).padStart(2, '0');
@@ -168,7 +175,7 @@ function render() {
   const present = [...new Set(items.map(x => x.category || 'other'))];
   $('cats').innerHTML = present.length > 1 ? ['all', ...present].map(c => `<button data-c="${c}" class="px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap ${c === catFilter ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'}">${esc(t('cat_' + c))}</button>`).join('') : '';
   $('catBadge').textContent = t('cat_' + (i.category || 'other'));
-  $('tabs').innerHTML = items.filter(x => catFilter === 'all' || (x.category || 'other') === catFilter).map(x => `<button data-id="${esc(x.id)}" class="px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap ${x.id === aid ? 'bg-sky-600 text-white' : 'bg-slate-200'}">${esc(x.itemName)} #${esc(x.auctionCode)}</button>`).join('');
+  $('tabs').innerHTML = items.filter(x => catFilter === 'all' || (x.category || 'other') === catFilter).map(x => `<button data-id="${esc(x.id)}" class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold text-left ${x.id === aid ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-700'}">${x.itemImage && x.itemImage.startsWith('data:image/') ? `<img src="${esc(x.itemImage)}" class="w-12 h-12 object-cover rounded-lg shrink-0" alt="">` : '<span class="w-12 h-12 flex items-center justify-center text-2xl shrink-0">🎁</span>'}<span class="flex-1"><span class="block">${esc(x.itemName)}</span><span class="block text-[10px] font-semibold">#${esc(x.auctionCode)} • ${Number(x.serviceFee).toFixed(2)} Br</span></span></button>`).join('');
   $('title').textContent = i.itemName; $('fee').textContent = Number(i.serviceFee).toFixed(2); $('code').textContent = i.auctionCode;
   $('hv').textContent = i.views || 0; $('hb').textContent = $('tb').textContent = i.bidCount || 0;
   const has = i.itemImage && i.itemImage.startsWith('data:image/');
@@ -203,7 +210,7 @@ $('cats').onclick = e => { const b = e.target.closest('button'); if (!b) return;
   const f = items.find(x => catFilter === 'all' || (x.category || 'other') === catFilter);
   if (f) { aid = f.id; try { localStorage.setItem('aid', aid); } catch {} mine = []; load(); } else render(); };
 $('tabs').onclick = e => { const b = e.target.closest('button'); if (b) { aid = b.dataset.id; try { localStorage.setItem('aid', aid); } catch {} mine = []; load(); } };
-$('amt').oninput = total;
+$('amt').oninput = () => { const c = cleanAmt($('amt').value); if (c !== $('amt').value) $('amt').value = c; total(); };
 $('multi').onclick = () => { multi = !multi; syncMulti(); total(); };
 $('tcBtn').onclick = () => $('tc').classList.replace('hidden', 'flex');
 $('tcClose').onclick = () => $('tc').classList.replace('flex', 'hidden');
