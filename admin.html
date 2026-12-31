@@ -36,6 +36,10 @@
   <form id="sf" class="bg-white rounded-2xl p-4 shadow-sm space-y-2.5">
     <b id="mode" class="uppercase text-indigo-700">Edit</b>
     <input id="iname" required placeholder="Maqaa meeshaa" class="w-full bg-slate-50 border rounded-xl px-3 py-2 font-semibold">
+    <select id="icat" class="w-full bg-slate-50 border rounded-xl px-3 py-2 font-semibold">
+      <option value="electronics">Elektirooniksii (TV, Laptop...)</option><option value="phones">Bilbilootaa</option>
+      <option value="appliances">Meeshaalee Mana</option><option value="vehicles">Konkolaataa</option>
+      <option value="property">Qabeenya (Mana/Lafa)</option><option value="other">Kan biraa</option></select>
     <div class="bg-slate-50 border rounded-xl p-2.5 space-y-1.5">
       <input type="file" id="ifile" accept="image/*" class="w-full">
       <img id="iprev" class="hidden h-24 w-full object-contain bg-white rounded-lg border" alt="">
@@ -89,7 +93,7 @@ function renderList() { $('cnt').textContent = items.length;
     <button data-sel="${esc(i.id)}" class="text-left flex-1"><b>${esc(i.itemName)}</b> <span class="text-indigo-600">#${esc(i.auctionCode)}</span><br><span class="text-slate-500">Views ${i.views || 0} • Bids ${i.bidCount || 0}</span></button>
     <button data-del="${esc(i.id)}" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-600">🗑</button></div>`).join(''); }
 function renderBids() { const { f, w } = winnerOf(); $('bc').textContent = bids.length;
-  $('wn').textContent = w ? w.name : 'Hanga ammaatti hin jiru'; $('wp').textContent = w ? 'Bilbila: ' + w.phone + (cur() && cur().isWinnerPublished ? (cur().winnerPaid ? ' • ✅ gatii kaffalameera' : ' • ⏳ gatii hin kaffalamne') : '') : ''; $('wa').textContent = w ? w.amount : '---';
+  $('wn').textContent = w ? w.name : 'Hanga ammaatti hin jiru'; $('wp').textContent = w ? 'Bilbila: ' + w.phone + (cur() && cur().isWinnerPublished ? (cur().winnerPaid ? ' • ✅ gatii kaffalameera' : ' • ⏳ gatii hin kaffalamne') : '') : ''; $('wa').textContent = w ? Number(w.amount).toFixed(2) : '---';
   const ci = cur(), showPaid = !!(ci && ci.isWinnerPublished && w);
   $('wpaid').classList.toggle('hidden', !showPaid);
   if (showPaid) $('wpaid').textContent = ci.winnerPaid ? '↩ Gatii kaffalameera: haquuf tuqi' : '✅ Gatii injifataa harkaan kaffalameera';
@@ -97,18 +101,18 @@ function renderBids() { const { f, w } = winnerOf(); $('bc').textContent = bids.
   const tag = b => b.status === 'approved' ? (w && b.id === w.id ? '🏆 Injifataa' : f[b.amount] === 1 ? '✅ Addaa' : `Irra deddeebi'ame (${f[b.amount]}x)`) : b.status === 'rejected' ? '❌ Rejected' : '⏳ Kaffaltii hin mirkanoofne';
   $('bids').innerHTML = [...bids].reverse().map(b => `<div class="p-2.5 rounded-xl border ${w && b.id === w.id ? 'border-emerald-400 bg-emerald-50' : 'bg-slate-50'}">
     <div class="flex justify-between"><div><b>${esc(b.name)}</b> (${esc(b.phone)})<br><span class="text-slate-500">Order: ${esc(b.refId)}</span></div>
-    <div class="text-right"><b class="text-amber-600 text-sm">${esc(b.amount)} Br</b><br>${tag(b)}</div></div>
+    <div class="text-right"><b class="text-amber-600 text-sm">${esc(Number(b.amount).toFixed(2))} Br</b><br>${tag(b)}</div></div>
     <div class="flex gap-2 mt-1.5"><button data-st="approved" data-b="${esc(b.id)}" class="flex-1 bg-emerald-600 text-white font-bold py-1.5 rounded-lg">Mirkaneessi</button>
     <button data-st="rejected" data-b="${esc(b.id)}" class="flex-1 bg-rose-500 text-white font-bold py-1.5 rounded-lg">Kuffisi</button></div></div>`).join(''); }
 function fill() { const i = cur(); if (!i) return; isNew = false; img = null; touched = false;
   $('mode').textContent = 'Edit: ' + i.itemName; $('cancel').classList.add('hidden');
-  $('iname').value = i.itemName; $('ifee').value = i.serviceFee; $('icode').value = i.auctionCode;
+  $('iname').value = i.itemName; $('icat').value = i.category || 'other'; $('ifee').value = i.serviceFee; $('icode').value = i.auctionCode;
   $('iprev').classList.toggle('hidden', !i.itemImage); if (i.itemImage) $('iprev').src = i.itemImage;
   const s = Math.max(0, Math.floor((i.endTime - Date.now()) / 1000));
   $('td').value = Math.floor(s / 86400); $('th').value = Math.floor(s % 86400 / 3600); $('tm').value = Math.floor(s % 3600 / 60); $('ts').value = s % 60; }
 document.querySelectorAll('.tf').forEach(x => x.oninput = () => touched = true);
 $('newBtn').onclick = () => { isNew = true; img = null; touched = true; $('mode').textContent = 'Meeshaa Haaraa'; $('cancel').classList.remove('hidden');
-  $('iname').value = ''; $('ifee').value = '75'; $('icode').value = code(); $('iprev').classList.add('hidden');
+  $('iname').value = ''; $('icat').value = 'electronics'; $('ifee').value = '75'; $('icode').value = code(); $('iprev').classList.add('hidden');
   $('td').value = 7; $('th').value = $('tm').value = $('ts').value = 0; };
 $('cancel').onclick = fill; $('igen').onclick = () => $('icode').value = code();
 $('iclear').onclick = () => { img = ''; $('iprev').classList.add('hidden'); $('ifile').value = ''; };
@@ -118,7 +122,7 @@ $('ifile').onchange = e => { const f = e.target.files[0]; if (!f) return; const 
     img = c.toDataURL('image/jpeg', .72); $('iprev').src = img; $('iprev').classList.remove('hidden'); }; im.src = r.result; }; r.readAsDataURL(f); };
 $('sf').onsubmit = async e => { e.preventDefault();
   const secs = (+$('td').value || 0) * 86400 + (+$('th').value || 0) * 3600 + (+$('tm').value || 0) * 60 + (+$('ts').value || 0);
-  const base = { itemName: $('iname').value.trim(), serviceFee: parseFloat($('ifee').value) || 75, auctionCode: $('icode').value.trim() || code() };
+  const base = { itemName: $('iname').value.trim(), serviceFee: parseFloat($('ifee').value) || 75, auctionCode: $('icode').value.trim() || code(), category: $('icat').value };
   try {
     if (isNew) { const r = await api('/api/admin/auctions', 'POST', { ...base, itemImage: img || '', endTime: Date.now() + secs * 1000 });
       aid = r.id; isNew = false; await load(); fill(); alert('✅ Dabalameera'); return; }
