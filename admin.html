@@ -107,7 +107,7 @@ function renderBids() { const { f, w } = winnerOf(); $('bc').textContent = bids.
 function fill() { const i = cur(); if (!i) return; isNew = false; img = null; touched = false;
   $('mode').textContent = 'Edit: ' + i.itemName; $('cancel').classList.add('hidden');
   $('iname').value = i.itemName; $('icat').value = i.category || 'other'; $('ifee').value = i.serviceFee; $('icode').value = i.auctionCode;
-  $('iprev').classList.toggle('hidden', !i.itemImage); if (i.itemImage) $('iprev').src = i.itemImage;
+  $('iprev').classList.toggle('hidden', !i.hasImage); if (i.hasImage) $('iprev').src = '/api/auctions/' + i.id + '/image?v=' + i.imgLen;
   const s = Math.max(0, Math.floor((i.endTime - Date.now()) / 1000));
   $('td').value = Math.floor(s / 86400); $('th').value = Math.floor(s % 86400 / 3600); $('tm').value = Math.floor(s % 3600 / 60); $('ts').value = s % 60; }
 document.querySelectorAll('.tf').forEach(x => x.oninput = () => touched = true);
