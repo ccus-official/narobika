@@ -69,10 +69,20 @@ async function checkout(orderId, title, total, inApp) {
 }
 
 // ---- Maamilaa ----
-const A = `id, item_name "itemName", item_image "itemImage", service_fee::float "serviceFee", auction_code "auctionCode",
+const A = `id, item_name "itemName", (item_image <> '') "hasImage", length(item_image) "imgLen", service_fee::float "serviceFee", auction_code "auctionCode",
   end_time::float "endTime", views, bid_count "bidCount", is_closed "isClosed", is_winner_published "isWinnerPublished", winner, winner_paid "winnerPaid", category`;
 app.get('/api/auctions', wrap(async (req, res) => res.json((await q(`select ${A} from auctions order by created_at`)).rows)));
 app.post('/api/auctions/:id/view', wrap(async (req, res) => { await q('update auctions set views=views+1 where id=$1', [req.params.id]); res.json({ ok: 1 }); }));
+app.get('/api/auctions/:id/image', wrap(async (req, res) => {
+  const r = (await q('select item_image from auctions where id=$1', [req.params.id])).rows[0];
+  const m = r && /^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/s.exec(r.item_image || '');
+  if (!m) return res.status(404).end();
+  res.set({ 'Content-Type': m[1], 'Cache-Control': 'public, max-age=300' }); res.send(Buffer.from(m[2], 'base64')); }));
+app.get('/api/my-bids', wrap(async (req, res) => {   // bid kiyya meeshaa hundaaf
+  const uid = req.get('x-uid') || '';
+  const un = (await q("select distinct order_id from bids where uid=$1 and status='unpaid' and created_at>$2", [uid, Date.now() - 3 * 3600e3])).rows;
+  un.forEach(o => reconcile(o.order_id).catch(e => console.error('reconcile', e.message)));
+  res.json((await q('select b.auction_id "auctionId", b.amount::float amount, b.status, b.created_at::float "createdAt", (a.is_winner_published and a.winner_bid_id = b.id) as win from bids b join auctions a on a.id=b.auction_id where b.uid=$1 order by b.created_at', [uid])).rows); }));
 app.get('/api/auctions/:id/my-bids', wrap(async (req, res) => {
   const uid = req.get('x-uid') || '';
   const un = (await q("select distinct order_id from bids where auction_id=$1 and uid=$2 and status='unpaid' and created_at>$3",
