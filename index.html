@@ -27,10 +27,9 @@
 <div id="empty" class="max-w-md mx-auto px-4 mt-8 text-center text-sm text-slate-500" data-i="loading">Loading...</div>
 
 <main class="max-w-md mx-auto px-3.5 mt-4 space-y-4">
-  <div class="bg-white rounded-2xl p-4 shadow-sm"><h1 class="text-lg font-extrabold text-slate-900" data-i="featT"></h1><p class="text-xs text-slate-500 mt-0.5 leading-relaxed" data-i="featS"></p></div>
   <div id="cats" class="flex flex-wrap gap-1.5"></div>
   <div id="list" class="space-y-4"></div>
-  <div class="text-center"><button id="tcBtn" class="text-xs font-bold text-slate-500 underline" data-i="termsBtn"></button><p class="text-[10px] text-slate-500 mt-1">v6 · 2026-12-31</p></div>
+  <div class="text-center"><button id="tcBtn" class="text-xs font-bold text-slate-500 underline" data-i="termsBtn"></button><p class="text-[10px] text-slate-500 mt-1">v7 · 2026-12-31</p></div>
 </main>
 
 <div id="cb" class="hidden fixed inset-0 bg-black/70 z-50 p-4 items-center justify-center">
@@ -140,7 +139,13 @@ function applyLang() {
   [...$('list').children].forEach(sec => { syncMulti(sec); validate(sec); });
 }
 function cardHTML(x) { return `
-<section data-id="${esc(x.id)}" class="bg-white rounded-2xl p-4 shadow-sm space-y-4">
+<section data-id="${esc(x.id)}" class="space-y-4" style="scroll-margin-top:72px">
+  <div class="bg-white rounded-2xl p-4 shadow-sm flex items-center justify-between gap-2">
+    <div><p class="text-lg font-extrabold text-slate-900" data-i="featT"></p><p class="text-xs text-slate-500 mt-0.5 leading-relaxed" data-i="featS"></p></div>
+    <div data-r="nav" class="flex items-center gap-1.5 shrink-0">
+      <button type="button" data-r="prev" class="w-7 h-7 rounded-full border border-slate-200 text-slate-600 flex items-center justify-center text-xs">←</button>
+      <button type="button" data-r="next" class="w-7 h-7 rounded-full bg-sky-500 text-white flex items-center justify-center text-xs shadow">→</button></div></div>
+  <div class="bg-white rounded-2xl p-4 shadow-sm space-y-4">
   <div data-r="win" class="hidden bg-amber-50 border-2 border-amber-400 rounded-2xl p-4 text-center">
     <p class="text-[11px] font-extrabold uppercase text-amber-700" data-i="wTitle"></p>
     <p class="text-sm mt-1"><span data-i="prizeL"></span> <b data-r="wprize"></b></p>
@@ -182,6 +187,7 @@ function cardHTML(x) { return `
   </form>
   <div data-r="msg" class="hidden p-3 rounded-xl text-xs font-semibold"></div>
   <div class="border-t pt-2"><h3 class="text-xs font-extrabold mb-2" data-i="myBids"></h3><div data-r="mine" class="space-y-1.5 text-xs"></div></div>
+</div>
 </section>`; }
 function upd(sec, x) {
   const c = closed(x);
@@ -213,6 +219,7 @@ function refresh() {
     sec._x = x; sec._c = closed(x); sec.hidden = !(catFilter === 'all' || (x.category || 'other') === catFilter); upd(sec, x);
   });
   if (added) applyLang();
+  const visN = [...list.children].filter(s => !s.hidden).length; [...list.children].forEach(s => R(s, 'nav').classList.toggle('hidden', visN < 2));
   const liveN = c => items.filter(x => !closed(x) && (c === 'all' || (x.category || 'other') === c)).length;   // Live: gosa/meeshaa adda addaan
   const present = [...new Set(items.map(x => x.category || 'other'))];
   $('cats').innerHTML = present.length > 1 ? ['all', ...present].map(c => `<button data-c="${c}" class="px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap ${c === catFilter ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'}">${esc(t('cat_' + c))} (${liveN(c)})</button>`).join('') : '';
@@ -232,7 +239,11 @@ $('cats').onclick = e => { const b = e.target.closest('button'); if (!b) return;
 $('list').addEventListener('input', e => { const sec = e.target.closest('section'); if (!sec) return;
   if (e.target.dataset.r === 'amt') { const c = cleanAmt(e.target.value, isMulti(sec)); if (c !== e.target.value) e.target.value = c; }
   validate(sec); });
-$('list').addEventListener('click', e => { const b = e.target.closest('[data-r="multi"]'); if (!b) return; const sec = b.closest('section');
+$('list').addEventListener('click', e => {
+  const nv = e.target.closest('[data-r="prev"],[data-r="next"]');   // meeshaa duraa / itti aanu (← →)
+  if (nv) { const vis = [...$('list').children].filter(s => !s.hidden), i = vis.indexOf(nv.closest('section')); if (i < 0) return;
+    vis[(i + (nv.dataset.r === 'next' ? 1 : -1) + vis.length) % vis.length].scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  const b = e.target.closest('[data-r="multi"]'); if (!b) return; const sec = b.closest('section');
   multi[sec.dataset.id] = !isMulti(sec); const a = R(sec, 'amt'); a.value = cleanAmt(a.value, isMulti(sec)); syncMulti(sec); validate(sec); });
 $('list').addEventListener('submit', e => { e.preventDefault(); const sec = e.target.closest('section'); if (!sec) return; const x = sec._x, a = [...new Set(amounts(sec))];
   if (!x || closed(x) || !a.length || parseAmts(sec).length !== amounts(sec).length) return msgC(sec, t('invalidAmt'), 'err');
